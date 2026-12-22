@@ -1,0 +1,88 @@
+version: "3.8"
+
+services:
+  replica1:
+    build: ./replica
+    container_name: replica1
+    environment:
+      - REPLICA_ID=replica1
+      - PORT=3001
+      - PEERS=replica2:3002,replica3:3003
+    ports:
+      - "3001:3001"
+    volumes:
+      - ./replica/src:/app/src
+    networks:
+      - raft-net
+    healthcheck:
+      test: ["CMD", "curl", "-f", "http://localhost:3001/status"]
+      interval: 5s
+      timeout: 3s
+      retries: 3
+    restart: unless-stopped
+
+  replica2:
+    build: ./replica
+    container_name: replica2
+    environment:
+      - REPLICA_ID=replica2
+      - PORT=3002
+      - PEERS=replica1:3001,replica3:3003
+    ports:
+      - "3002:3002"
+    volumes:
+      - ./replica/src:/app/src
+    networks:
+      - raft-net
+    healthcheck:
+      test: ["CMD", "curl", "-f", "http://localhost:3002/status"]
+      interval: 5s
+      timeout: 3s
+      retries: 3
+    restart: unless-stopped
+
+  replica3:
+    build: ./replica
+    container_name: replica3
+    environment:
+      - REPLICA_ID=replica3
+      - PORT=3003
+      - PEERS=replica1:3001,replica2:3002
+    ports:
+      - "3003:3003"
+    volumes:
+      - ./replica/src:/app/src
+    networks:
+      - raft-net
+    healthcheck:
+      test: ["CMD", "curl", "-f", "http://localhost:3003/status"]
+      interval: 5s
+      timeout: 3s
+      retries: 3
+    restart: unless-stopped
+
+  gateway:
+    build: ./gateway
+    container_name: gateway
+    environment:
+      - PORT=4000
+      - REPLICAS=replica1:3001,replica2:3002,replica3:3003
+    ports:
+      - "4000:4000"
+    volumes:
+      - ./gateway/src:/app/src
+      - ./frontend:/app/frontend
+    depends_on:
+      replica1:
+        condition: service_healthy
+      replica2:
+        condition: service_healthy
+      replica3:
+        condition: service_healthy
+    networks:
+      - raft-net
+    restart: unless-stopped
+
+networks:
+  raft-net:
+    driver: bridge
